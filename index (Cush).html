@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cushnan Tiernan | Audio labelling, captioning and audio cleanup</title>
+<meta name="description" content="Time-aligned captions, speaker diarization, sound annotation and speech audio cleanup.">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;800&family=Figtree:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;
+  --bg:#f3f5ff; --panel:#ffffff; --line:#dce1f5;
+  --ink:#161a3a; --mute:#4d5478;
+  --amber:#4338ca; --teal:#0f766e; --rose:#be185d; --on:#ffffff;
+}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;
+  --bg:#0f1128; --panel:#1a1d3d; --line:#303560;
+  --ink:#f1f2ff; --mute:#b4b9dc;
+  --amber:#a5b4fc; --teal:#5eead4; --rose:#f9a8d4; --on:#0f1128;
+}}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--ink);font:17px/1.65 "Figtree",system-ui,sans-serif}
+h1,h2,h3{font-family:"Sora",system-ui,sans-serif;line-height:1.1}
+h1{font-size:clamp(2.4rem,7vw,5rem);font-weight:800;max-width:15ch}
+h2{font-size:clamp(1.8rem,4vw,2.8rem);font-weight:800;margin-bottom:16px}
+h3{font-size:1.25rem;margin-bottom:8px}
+a{color:var(--teal)}
+:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
+.wrap{max-width:1080px;margin:auto;padding:0 22px}
+nav{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:5}
+nav .wrap{display:flex;flex-wrap:wrap;gap:6px 20px;padding-top:14px;padding-bottom:14px}
+nav a{color:var(--mute);text-decoration:none}
+nav a:first-child{color:var(--ink);font-weight:700;margin-right:auto}
+section{padding:72px 0 0;scroll-margin-top:60px}
+header{padding:72px 0 0}
+.lead{color:var(--mute);max-width:62ch;margin:18px 0 26px}
+.btn{display:inline-block;background:var(--amber);color:var(--bg);border:2px solid var(--amber);
+  border-radius:40px;padding:10px 22px;font:700 1rem "Figtree",sans-serif;
+  cursor:pointer;text-decoration:none;margin:0 8px 8px 0}
+.btn.ghost{background:transparent;color:var(--amber)}
+.btn[aria-pressed="true"]{background:var(--teal);border-color:var(--teal);color:var(--bg)}
+
+/* timeline editor */
+.editor{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-top:36px;padding:18px}
+.scroll{overflow-x:auto}
+.tracks{position:relative;min-width:620px}
+.track{display:grid;grid-template-columns:110px 1fr;align-items:center;border-bottom:1px solid var(--line);height:52px}
+.track b{font-size:.85rem;color:var(--mute)}
+.lane{position:relative;height:36px}
+.clip{position:absolute;top:0;height:36px;border-radius:6px;color:var(--bg);font-size:.8rem;
+  line-height:36px;padding:0 8px;white-space:nowrap;overflow:hidden}
+.s1{background:var(--amber)} .s2{background:var(--teal)} .bg{background:var(--rose)}
+.head{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);left:110px}
+.caption{min-height:96px;text-align:center;padding:18px 6px}
+.caption p{font-size:1.25rem}
+.caption small{color:var(--mute)}
+input[type=range]{width:100%;accent-color:var(--amber)}
+
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:20px;margin-top:40px}
+.stats div{border-left:4px solid var(--amber);padding-left:14px;color:var(--mute)}
+.stats strong{display:block;font:800 2.2rem "Sora",sans-serif;color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:18px}
+.card{background:var(--panel);border-radius:14px;padding:24px}
+.card p,.card li{color:var(--mute)}
+.card ul{padding-left:18px;margin-top:10px}
+
+/* samples */
+.sample{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:24px;margin-top:18px}
+pre{background:var(--bg);border-radius:8px;padding:16px;overflow-x:auto;font-size:.85rem;line-height:1.55;margin-top:12px}
+table{width:100%;border-collapse:collapse;min-width:620px;font-size:.92rem}
+th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--amber)}
+canvas{width:100%;height:140px;background:var(--bg);border-radius:8px;margin:12px 0}
+
+.job{display:grid;grid-template-columns:190px 1fr;gap:20px;padding:22px 0;border-top:1px solid var(--line)}
+.job time{color:var(--amber)}
+.job p{color:var(--mute)}
+footer{margin-top:80px;border-top:1px solid var(--line);padding:56px 0}
+@media(max-width:640px){.job{grid-template-columns:1fr;gap:4px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+/* refreshed interface */
+.btn,.clip{color:var(--on)}
+.btn.ghost{color:var(--amber)}
+.btn[aria-pressed="true"]{color:var(--on)}
+h1{max-width:16ch;margin:auto;text-align:center;font-size:clamp(2.2rem,6vw,4.2rem);letter-spacing:-.02em}
+header{text-align:center}
+header .lead{margin-left:auto;margin-right:auto}
+h2{font-size:clamp(1.6rem,3.5vw,2.3rem)}
+.editor{text-align:left;border-radius:24px;padding:26px;box-shadow:0 24px 60px -30px #4338ca88}
+.stats div{background:var(--amber);color:var(--on);border:0;border-radius:20px;padding:24px;text-align:left}
+.stats strong{color:var(--on)}
+.card,.sample{border:1px solid var(--line);border-radius:20px}
+.card{border-top:6px solid var(--amber)}
+.card:nth-child(2n){border-top-color:var(--teal)}
+.card:nth-child(3n){border-top-color:var(--rose)}
+footer{background:var(--panel);text-align:center}
+footer .lead{margin-left:auto;margin-right:auto}
+</style>
+</head>
+<body>
+
+<nav><div class="wrap">
+  <a href="#top">Cushnan Tiernan</a>
+  <a href="#services">Services</a>
+  <a href="#samples">Samples</a>
+  <a href="#cleanup">Audio cleanup</a>
+  <a href="#geospatial">Geospatial</a>
+  <a href="#experience">Experience</a>
+  <a href="#contact">Contact</a>
+</div></nav>
+
+<main class="wrap" id="top">
+<header>
+  <h1>Every voice, every sound, on the right timestamp.</h1>
+  <p class="lead">I’m Cushnan Tiernan, an audio labeller and captioner in Vancouver with a remote sensing background. I caption technical speech, identify speakers, describe tone and tag background sound.</p>
+  <a class="btn" href="#samples">See sample work</a>
+  <a class="btn ghost" href="#contact">Hire me</a>
+
+  <div class="editor">
+    <button class="btn" id="play" type="button">Play timeline</button>
+    <div class="scroll"><div class="tracks" id="tracks">
+      <div class="track"><b>Speaker 1</b><div class="lane">
+        <span class="clip s1" style="left:0;width:30%">concerned</span>
+        <span class="clip s1" style="left:68%;width:32%">relieved</span></div></div>
+      <div class="track"><b>Speaker 2</b><div class="lane">
+        <span class="clip s2" style="left:32%;width:34%">technical, measured</span></div></div>
+      <div class="track"><b>Background</b><div class="lane">
+        <span class="clip bg" style="left:8%;width:20%">wind</span>
+        <span class="clip bg" style="left:52%;width:12%">keyboard</span></div></div>
+      <div class="head" id="head"></div>
+    </div></div>
+    <input type="range" id="seek" min="0" max="120" value="0" aria-label="Timeline position">
+    <div class="caption" aria-live="polite"><p id="text"></p><small id="meta"></small></div>
+    <small>Illustrative demo with an invented script.</small>
+  </div>
+
+  <div class="stats">
+    <div><strong>120+ hours</strong>of stakeholder and technical briefings captioned</div>
+    <div><strong>98%+</strong>caption accuracy on that briefing work</div>
+    <div><strong>40+ hours</strong>of field interviews and educational podcast clips annotated</div>
+  </div>
+</header>
+
+<section id="services">
+  <h2>What I do</h2>
+  <div class="grid">
+    <article class="card"><h3>Audio labelling</h3><p>Structured data for every turn and sound event.</p>
+      <ul><li>Speaker diarization and IDs</li><li>Tone, emotion, prosody and speaking rate</li><li>Noise, music and sound event tags</li></ul></article>
+    <article class="card"><h3>Captioning</h3><p>Time-aligned captions for video and audio accessibility.</p>
+      <ul><li>SRT and VTT files</li><li>Verbatim or clean read</li><li>Speaker names and sound cues</li></ul></article>
+    <article class="card"><h3>Audio cleanup</h3><p>Preparing speech recordings so they can be heard and labelled accurately.</p>
+      <ul><li>Noise reduction in Audacity</li><li>Level balancing and editing</li><li>Quality control before annotation</li></ul></article>
+  </div>
+  <p class="lead">Tools: Audacity, ELAN, Praat, Descript, oTranscribe and Express Scribe.</p>
+</section>
+
+<section id="samples">
+  <h2>Sample work</h2>
+  <p class="lead">These examples were written to show format and method. They are not client material.</p>
+
+  <article class="sample">
+    <h3>Verbatim and clean captions</h3>
+    <div class="grid">
+      <div>Verbatim (SRT)
+<pre>1
+00:00:01,000 --> 00:00:04,200
+SPEAKER 1: Um, the the culvert
+is, uh, backing up again.
+
+2
+00:00:04,400 --> 00:00:06,100
+[wind gusts]</pre></div>
+      <div>Clean read (VTT)
+<pre>WEBVTT
+
+00:00:01.000 --> 00:00:04.200
+&lt;v Speaker 1&gt;The culvert
+is backing up again.
+
+00:00:04.400 --> 00:00:06.100
+[wind gusts]</pre></div>
+    </div>
+  </article>
+
+  <article class="sample">
+    <h3>Annotation sheet</h3>
+    <div class="scroll"><table>
+      <tr><th>Time (s)</th><th>Speaker</th><th>Tone</th><th>Rate</th><th>Sound events</th><th>Note</th></tr>
+      <tr><td>1.0–4.2</td><td>S1</td><td>Concerned</td><td>Slow</td><td>Wind, low</td><td>Fillers kept in verbatim</td></tr>
+      <tr><td>4.6–8.1</td><td>S2</td><td>Technical</td><td>Medium</td><td>None</td><td>Stress on “upstream”</td></tr>
+      <tr><td>7.8–9.0</td><td>S1</td><td>Urgent</td><td>Fast</td><td>Truck passing</td><td>Overlaps S2 by 0.3 s</td></tr>
+      <tr><td>9.4–12.0</td><td>S2</td><td>Reassuring</td><td>Medium</td><td>Birdsong</td><td>Falling pitch at end</td></tr>
+    </table></div>
+  </article>
+
+  <article class="sample">
+    <h3>Video caption with sound cues</h3>
+<pre>00:00:12.000 --> 00:00:14.500
+[soft music fades out]
+
+00:00:14.600 --> 00:00:18.000
+&lt;v Host&gt;Three summers after the fire,
+the first seedlings are back.
+
+00:00:18.200 --> 00:00:20.000
+[birds calling, footsteps on gravel]</pre>
+  </article>
+</section>
+
+<section id="geospatial">
+  <h2>Geospatial work</h2>
+  <div class="grid">
+    <article class="card"><h3>Coastal habitat and corridor assessment</h3><p>Stantec. Land cover, change detection and habitat mapping from Landsat, Sentinel-2 and high-resolution imagery, at 86% or better overall accuracy. Automation cut common processing time by 40%.</p></article>
+    <article class="card"><h3>Python imagery pipelines</h3><p>AECOM Canada. Automated pre-processing, NDVI, NDWI, NBR and change detection, saving more than 46% of time on repetitive deliverables.</p></article>
+    <article class="card"><h3>Forest and wildfire monitoring</h3><p>BC Ministry of Forests. Multi-date satellite mapping of forest disturbance and recovery, plus rapid maps for emergencies.</p></article>
+    <article class="card"><h3>LiDAR terrain products</h3><p>McElhanney. Bare earth elevation models and contours from airborne point clouds for flood studies and infrastructure planning.</p></article>
+  </div>
+
+  <article class="sample">
+    <h3>Method example: burn severity in Python</h3>
+    <p>An illustrative script. File names are placeholders, and the inputs are aligned reflectance rasters.</p>
+<pre>import numpy as np
+import rasterio
+
+def nbr(nir_path, swir_path):
+    with rasterio.open(nir_path) as n, rasterio.open(swir_path) as s:
+        nir = n.read(1, masked=True).astype("float32")
+        swir = s.read(1, masked=True).astype("float32")
+    return (nir - swir) / np.ma.masked_equal(nir + swir, 0)
+
+dnbr = nbr("pre_nir.tif", "pre_swir.tif") - nbr("post_nir.tif", "post_swir.tif")
+print("Mean dNBR:", dnbr.mean())</pre>
+  </article>
+
+  <article class="sample">
+    <h3>Method example: accuracy assessment</h3>
+    <p>Invented validation points. Overall accuracy is 139 of 150, or 92.7%.</p>
+    <div class="scroll"><table>
+      <tr><th>Mapped \ Reference</th><th>Forest</th><th>Water</th><th>Built</th></tr>
+      <tr><td>Forest</td><td>46</td><td>2</td><td>2</td></tr>
+      <tr><td>Water</td><td>1</td><td>48</td><td>1</td></tr>
+      <tr><td>Built</td><td>4</td><td>1</td><td>45</td></tr>
+    </table></div>
+  </article>
+</section>
+
+<section id="cleanup">
+  <h2>Hear a noise filtering demo</h2>
+  <p class="lead">Your browser generates a test tone with hiss. Switch the low-pass filter on to hear the hiss drop. It is a synthetic illustration, not a client recording.</p>
+  <div class="sample">
+    <button class="btn" id="listen" type="button">Play 3 seconds</button>
+    <button class="btn ghost" id="filter" type="button" aria-pressed="false">Low-pass filter</button>
+    <canvas id="scope" width="900" height="140" role="img" aria-label="Waveform of the test signal"></canvas>
+    <small id="state">Filter off</small>
+  </div>
+</section>
+
+<section id="experience">
+  <h2>Experience</h2>
+  <div class="job"><time>Apr 2023 – now</time><div><h3>Freelance technical audio captioner and annotator</h3>
+    <p>Captioned briefings for environmental consulting firms, annotated each speaker turn, cleaned source audio, and delivered caption files and spreadsheets for regulatory and consultation use.</p></div></div>
+  <div class="job"><time>2019 – 2022</time><div><h3>Audio labelling specialist, educational and field content</h3>
+    <p>Labelled forestry and environment interviews and podcast clips in ELAN and oTranscribe for a local science communication group.</p></div></div>
+  <div class="job"><time>Apr 2024 – now</time><div><h3>Senior geospatial analyst, Stantec</h3>
+    <p>Leads remote sensing and GIS analysis, with technical memos and presentations for regulators and stakeholders.</p></div></div>
+  <div class="job"><time>2016 – 2023</time><div><h3>Earlier geospatial roles</h3>
+    <p>BC Ministry of Forests, AECOM Canada, McElhanney and the University of British Columbia.</p></div></div>
+</section>
+
+<section>
+  <h2>Why a geospatial expert for audio?</h2>
+  <div class="grid">
+    <article class="card"><h3>Subject knowledge</h3><p>LiDAR, floodplain, habitat and forestry terms are part of my daily work.</p></article>
+    <article class="card"><h3>Data discipline</h3><p>Accuracy assessment and QA/QC habits carry into consistent labels.</p></article>
+    <article class="card"><h3>Credentials</h3><p>Certificate in Audio Transcription and Captioning (2023), M.Sc. Remote Sensing and GIS (UBC), GISP. English, native.</p></article>
+  </div>
+</section>
+</main>
+
+<footer id="contact"><div class="wrap">
+  <h2>Have a recording that needs captions or labels?</h2>
+  <p class="lead">Send the length, the format you need and your deadline.</p>
+  <a class="btn" href="mailto:cushnantiernan@gmail.com">cushnantiernan@gmail.com</a>
+  <a class="btn ghost" href="tel:+14186783729">+1 418-678-3729</a>
+</div></footer>
+
+<script>
+const $ = id => document.getElementById(id);
+
+/* caption timeline: 12 seconds, slider in tenths */
+const cues = [
+  [0, 36, "The culvert is backing up again.", "Speaker 1, concerned"],
+  [38, 79, "Upstream levels rose after last night’s rain.", "Speaker 2, technical"],
+  [82, 120, "Good, the crew is already on site.", "Speaker 1, relieved"]
+];
+let timer = null;
+function show() {
+  const v = Number($("seek").value);
+  const cue = cues.find(c => v >= c[0] && v <= c[1]);
+  $("text").textContent = cue ? cue[2] : "[pause]";
+  $("meta").textContent = (v / 10).toFixed(1) + " s" + (cue ? ", " + cue[3] : "");
+  $("head").style.left = "calc(110px + (100% - 112px) * " + v / 120 + ")";
+}
+function stop() {
+  clearInterval(timer);
+  timer = null;
+  $("play").textContent = "Play timeline";
+}
+$("play").onclick = () => {
+  if (timer) return stop();
+  if (Number($("seek").value) >= 120) $("seek").value = 0;
+  $("play").textContent = "Pause timeline";
+  timer = setInterval(() => {
+    $("seek").value = Number($("seek").value) + 1;
+    show();
+    if (Number($("seek").value) >= 120) stop();
+  }, 100);
+};
+$("seek").oninput = show;
+show();
+
+/* synthetic noise demo */
+let filtered = false, audio, source;
+function samples(rate, length) {
+  const data = new Float32Array(length);
+  for (let i = 0; i < length; i++) {
+    const t = i / rate;
+    const envelope = 0.5 + 0.5 * Math.sin(2 * Math.PI * 2 * t);
+    data[i] = 0.2 * envelope * Math.sin(2 * Math.PI * 220 * t)
+            + 0.08 * (Math.random() * 2 - 1);
+  }
+  return data;
+}
+function draw() {
+  const g = $("scope").getContext("2d");
+  const d = samples(8000, 8000);
+  let smooth = 0;
+  g.clearRect(0, 0, 900, 140);
+  g.strokeStyle = filtered ? "#14b8a6" : "#ec4899";
+  g.beginPath();
+  for (let x = 0; x < 900; x++) {
+    const raw = d[x * 4];
+    smooth += (raw - smooth) * (filtered ? 0.25 : 1);
+    g.lineTo(x, 70 - smooth * 220);
+  }
+  g.stroke();
+}
+$("listen").onclick = () => {
+  audio = audio || new AudioContext();
+  audio.resume();
+  if (source) source.stop();
+  const buffer = audio.createBuffer(1, audio.sampleRate * 3, audio.sampleRate);
+  buffer.copyToChannel(samples(audio.sampleRate, buffer.length), 0);
+  source = audio.createBufferSource();
+  source.buffer = buffer;
+  const low = audio.createBiquadFilter();
+  low.type = "lowpass";
+  low.frequency.value = filtered ? 600 : 20000;
+  source.connect(low).connect(audio.destination);
+  source.start();
+};
+$("filter").onclick = () => {
+  filtered = !filtered;
+  $("filter").setAttribute("aria-pressed", filtered);
+  $("state").textContent = filtered ? "Filter on. Press play to compare." : "Filter off";
+  draw();
+};
+draw();
+</script>
+</body>
+</html>
